@@ -141,6 +141,35 @@ export function play(g, grid, analysis) {
   return { state: next, report: { hidden, result, bots, verdict, say, points, income, cost } };
 }
 
+/**
+ * A finished career as a short text for a link: the same fields, and the points to beat. A friend who
+ * opens the link gets the same soil, storms and offers.
+ */
+export const challenge = (g) => `field=${g.seed}.${g.score}`;
+export function readChallenge(text) {
+  const m = String(text).match(/(?:^|[#&])field=(\d{1,9})(?:\.(\d{1,5}))?$/);
+  if (!m) return null;
+  const points = +(m[2] ?? 0);
+  return points <= 1200 * LEVELS.length ? { seed: +m[1], points } : null;
+}
+
+/** A stored career, or null if it does not fit this version of the game. */
+export function restore(g) {
+  const whole = (x, a, b) => Number.isInteger(x) && x >= a && x <= b;
+  const ok =
+    g &&
+    whole(g.seed, 0, 1e9) &&
+    whole(g.season, 0, LEVELS.length - 1) &&
+    whole(g.lives, 1, START.lives) &&
+    whole(g.coins, 0, 1000) &&
+    whole(g.score, 0, 1200 * LEVELS.length) &&
+    g.noise > 0 &&
+    Array.isArray(g.log) &&
+    g.log.length === g.season &&
+    !g.over;
+  return ok ? { ...g, next: g.next ?? {} } : null;
+}
+
 /** Three helpers to choose from between two seasons. */
 export function offers(g) {
   const u = random(seedFor(g) ^ 0x2545f491);
