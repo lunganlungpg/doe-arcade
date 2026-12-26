@@ -1,0 +1,922 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>doe-arcade: Field Season</title>
+<meta name="description" content="A browser game: lay out trials on fields you cannot see through, survive hail and Reviewer 2, and beat the design bots.">
+<style>
+:root{--bg:#fff;--panel:#f7f7f5;--ink:#191919;--muted:#5f5f5f;--line:#dcdcd8;--grid:#e7e7e7;--s1:#257de0;--s2:#e0601f;--s3:#009e7f;--grey:#9a9a9a;--cell:#ecebe6}
+@media (prefers-color-scheme:dark){:root{--bg:#191919;--panel:#222;--ink:#efefef;--muted:#a8a8a8;--line:#3b3b3b;--grid:#303030;--s1:#4b9cf2;--s2:#e06a2c;--s3:#10a585;--grey:#7d7d7d;--cell:#333}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Georgia,"Times New Roman",serif}
+main{max-width:960px;margin:0 auto;padding:32px 16px 64px}h1{font-size:1.9rem;line-height:1.25;margin:0 0 .4em}h2{font-size:1.35rem;margin:2.2em 0 .3em;padding-top:.6em;border-top:1px solid var(--line)}
+p{max-width:46em;margin:.5em 0 1em}a{color:var(--s1)}nav{font:14px system-ui,sans-serif;display:flex;flex-wrap:wrap;gap:6px 18px;margin:1em 0}
+.demo{font:14px/1.45 system-ui,sans-serif;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:14px;margin-bottom:14px}
+.c{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:end;margin-bottom:10px}
+label{display:flex;flex-direction:column;gap:2px;color:var(--muted);flex:1 1 150px;max-width:230px}
+output{color:var(--ink);font-variant-numeric:tabular-nums}input[type=range]{width:100%;min-height:28px;accent-color:var(--s1)}
+select,button{font:inherit;font-size:15px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:8px 12px;min-height:42px}button{cursor:pointer}button:hover{border-color:var(--s1)}
+:focus-visible{outline:2px solid var(--s1);outline-offset:2px}
+svg{display:block;width:100%;height:auto;touch-action:pan-y}svg text{font:12px system-ui,sans-serif;fill:var(--muted)}svg text.i{fill:var(--ink)}svg text.m{text-anchor:middle;dominant-baseline:central}
+.stats{display:flex;flex-wrap:wrap;gap:6px 28px;margin:10px 0}.stats b{display:block;font-size:1.25rem;font-weight:600;font-variant-numeric:tabular-nums}.stats span{color:var(--muted);font-size:13px}
+.key{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:13px;color:var(--muted);margin:4px 0}.key i{display:inline-block;width:18px;height:3px;margin-right:6px;vertical-align:middle}.key i.b{height:12px;width:12px;border-radius:2px}
+.note{color:var(--muted);font-size:13px;margin:.6em 0 0;max-width:none}.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px 24px}.two h3{font-size:14px;margin:0 0 6px;font-weight:600}
+.wrap{position:relative}.tip{position:absolute;pointer-events:none;background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:4px 8px;font-size:12px;color:var(--ink);white-space:nowrap;display:none}
+table{border-collapse:collapse;font:14px system-ui,sans-serif}td,th{border-bottom:1px solid var(--line);padding:5px 14px 5px 0;text-align:right;font-variant-numeric:tabular-nums}th{color:var(--muted);font-weight:500}td:first-child,th:first-child{text-align:left}
+</style>
+</head>
+<body><main>
+<h1>Field Season</h1>
+<p>You are a young field statistician. Five seasons, three lives, a small purse, and soil that you cannot see. Lay out your trials so that the soil does not fool you, and get them past Reviewer 2.</p>
+<nav><a href="#play">Play</a><a href="#learn">What it teaches</a><a href="#score">How it is scored</a><a href="https://github.com/lunganlungpg/doe-arcade/blob/main/docs/methods.md">Maths</a><a href="https://github.com/lunganlungpg/doe-arcade">Code</a></nav>
+<section id="play"><h2 id="ttl">Field Season</h2>
+<div class="game"><div id="hud"></div><div id="card"></div><div id="stage"><canvas id="cv" tabindex="0" aria-label="The field. Arrow keys move, number keys plant, 0 clears."></canvas></div><div id="tools"></div><div id="panel"></div></div></section>
+<section id="learn"><h2>What each season teaches</h2>
+<p>Error of a treatment difference on 200 fields of each season, in plot standard deviations. The first player always sows what is easiest: all of a kind together.</p>
+<div class="demo"><div class="scroll"><table id="tb"></table></div><p class="note">Rob draws everything at random. Bea uses blocks. Eve is even over rows, columns and neighbours. You compete with these three on every field.</p></div></section>
+<section id="score"><h2>How it is scored</h2>
+<p>Your points depend on the true error of your trial on the hidden field, compared with the strongest bot. The game also repeats your trial 600 times without any real effect. If your test then finds effects much more often than in 5 % of the cases, Reviewer 2 notices. A rejection costs a life. A major revision costs half of the points.</p></section>
+<style>.game{font:15px/1.5 system-ui,sans-serif;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;max-width:780px}#ttl{margin-top:1.2em}#hud{display:flex;flex-wrap:wrap;gap:4px 22px;align-items:center;font-variant-numeric:tabular-nums;min-height:28px}#hud b{font-weight:600}#hud .h{color:#d6453d;letter-spacing:2px;font-size:18px}#card h3{font-size:1.15rem;margin:10px 0 2px}#card p{margin:0 0 10px;max-width:none}#stage{display:flex;justify-content:center}#cv{border-radius:8px;touch-action:none;cursor:pointer;max-width:100%}#tools .row{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0;align-items:center}#tools button.br{min-width:52px;display:flex;align-items:center;gap:7px;padding:6px 12px}#tools button.br i{width:16px;height:16px;border-radius:50%;display:inline-block;border:1px solid #0004}#tools button.on{border:2px solid var(--s1);font-weight:600}.go{background:var(--s1);color:#fff;border-color:var(--s1);font-weight:600}.go:disabled{opacity:.45;cursor:default}.stamp{display:inline-block;border:4px solid;border-radius:8px;padding:2px 14px;font:700 1.5rem system-ui,sans-serif;letter-spacing:.06em;transform:rotate(-4deg);margin:8px 0}.rev{display:grid;grid-template-columns:84px 1fr;gap:12px;align-items:start;margin:12px 0}.say{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 14px}.say p{margin:0 0 6px;max-width:none}.say p:last-child{margin:0}.perks{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:10px 0}.perks button{text-align:left;padding:12px 14px;min-height:84px}.perks b{display:block;margin-bottom:2px}.scroll{overflow-x:auto}.less{border-left:3px solid var(--s3);padding-left:12px;margin:12px 0}</style>
+</main>
+<script>
+/* small helpers: matrices, random numbers, charts */
+const $=id=>document.getElementById(id),val=id=>+$(id).value,out=(id,t)=>{$(id+'-o').textContent=t};
+const fmt=(x,d=2)=>Number.isFinite(x)?x.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d}).replace('-','−'):'–';
+const rng=s=>()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+const gauss=u=>Math.sqrt(-2*Math.log(1-u()))*Math.cos(2*Math.PI*u());
+const shuffle=(a,u)=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(u()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const range=n=>Array.from({length:n},(_,i)=>i),zeros=(n,m)=>range(n).map(()=>new Array(m).fill(0));
+const T=A=>A[0].map((_,j)=>A.map(r=>r[j]));
+const mul=(A,B)=>{const m=B[0].length;return A.map(r=>{const o=new Array(m).fill(0);r.forEach((a,k)=>{if(a)for(let j=0;j<m;j++)o[j]+=a*B[k][j]});return o})};
+function inv(A){const n=A.length,M=A.map((r,i)=>[...r,...range(n).map(j=>+(i===j))]);for(let c=0;c<n;c++){let p=c;for(let r=c+1;r<n;r++)if(Math.abs(M[r][c])>Math.abs(M[p][c]))p=r;if(Math.abs(M[p][c])<1e-12)return null;[M[c],M[p]]=[M[p],M[c]];const d=M[c][c];for(let j=c;j<2*n;j++)M[c][j]/=d;for(let r=0;r<n;r++)if(r!==c&&M[r][c]){const f=M[r][c];for(let j=c;j<2*n;j++)M[r][j]-=f*M[c][j]}}return M.map(r=>r.slice(n))}
+const trace=A=>A.reduce((s,r,i)=>s+r[i],0);
+function ticks(a,b,n=5){const r=(b-a)/n,p=10**Math.floor(Math.log10(r)),s=[1,2,5,10].find(k=>k*p>=r*.999)*p,o=[];for(let t=Math.ceil(a/s-1e-9)*s;t<=b+s*1e-9;t+=s)o.push(+t.toPrecision(12));return o}
+const short=t=>Math.abs(t)>=1e5?t.toLocaleString('en-US',{notation:'compact'}):(''+(+t.toPrecision(6))).replace('-','−');
+/* line and point chart: {x:[a,b], y:[a,b], xl, yl, h, series:[{name,color,pts,dash,dots,area}], marks:[{x|y,label}], fx, fy} */
+function chart(id,o){const el=$(id),W=Math.max(320,Math.min(900,el.clientWidth||640)),H=o.h||270,L=58,R=16,TT=26,B=42,X=v=>L+(v-o.x[0])/(o.x[1]-o.x[0])*(W-L-R),Y=v=>H-B-(v-o.y[0])/(o.y[1]-o.y[0])*(H-B-TT),cl=v=>Math.max(o.y[0],Math.min(o.y[1],v));
+const fx=o.fx||short,fy=o.fy||short;let s='';
+for(const t of(o.yt||ticks(...o.y)))s+=`<line x1="${L}" x2="${W-R}" y1="${Y(t)}" y2="${Y(t)}" stroke="var(--grid)"/><text x="${L-8}" y="${Y(t)+4}" text-anchor="end">${fy(t)}</text>`;
+for(const t of(o.xt||ticks(...o.x,W<500?4:7)))s+=`<text x="${X(t)}" y="${H-B+18}" text-anchor="middle">${fx(t)}</text>`;
+s+=`<line x1="${L}" x2="${W-R}" y1="${H-B}" y2="${H-B}" stroke="var(--grey)"/><text x="${(L+W-R)/2}" y="${H-6}" text-anchor="middle">${o.xl||''}</text><text x="${L-46}" y="14">${o.yl||''}</text>`;
+for(const m of o.marks||[]){if('x' in m&&m.x>=o.x[0]&&m.x<=o.x[1]){const e=X(m.x)>W*.7;s+=`<line x1="${X(m.x)}" x2="${X(m.x)}" y1="${TT}" y2="${H-B}" stroke="var(--grey)" stroke-dasharray="3 3"/><text class="i" x="${X(m.x)+(e?-5:5)}" y="${TT+10}" text-anchor="${e?'end':'start'}">${m.label||''}</text>`}
+if('y' in m&&m.y>=o.y[0]&&m.y<=o.y[1])s+=`<line x1="${L}" x2="${W-R}" y1="${Y(m.y)}" y2="${Y(m.y)}" stroke="var(--grey)" stroke-dasharray="3 3"/><text class="i" x="${W-R}" y="${Y(m.y)-5}" text-anchor="end">${m.label||''}</text>`}
+for(const q of o.series){const p=q.pts.filter(a=>Number.isFinite(a[1]));if(q.dots)for(const a of p)s+=`<circle cx="${X(a[0]).toFixed(1)}" cy="${Y(cl(a[1])).toFixed(1)}" r="${q.r||4}" fill="${q.color}" stroke="var(--panel)" stroke-width="1.5"${a[2]?`><title>${a[2]}</title></circle>`:'/>'}`;
+if(!q.dots||q.line)s+=`<path d="${p.map((a,i)=>(i?'L':'M')+X(a[0]).toFixed(1)+' '+Y(cl(a[1])).toFixed(1)).join('')}" fill="none" stroke="${q.color}" stroke-width="2"${q.dash?' stroke-dasharray="6 4"':''}/>`}
+el.className='wrap';el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${o.alt||o.yl||''}">${s}<line class="h" y1="${TT}" y2="${H-B}" stroke="var(--grey)" visibility="hidden"/></svg><div class="tip"></div>`;
+const L0=o.series.filter(q=>!q.dots||q.line);if(!L0.length)return;const v=el.firstChild,h=v.querySelector('.h'),tip=el.lastChild;
+v.onpointermove=e=>{const b=v.getBoundingClientRect(),x=o.x[0]+((e.clientX-b.left)*W/b.width-L)/(W-L-R)*(o.x[1]-o.x[0]);if(x<o.x[0]||x>o.x[1]){v.onpointerleave();return}const nr=q=>q.pts.reduce((a,c)=>Math.abs(c[0]-x)<Math.abs(a[0]-x)?c:a),a=nr(L0[0]);h.setAttribute('x1',X(a[0]));h.setAttribute('x2',X(a[0]));h.setAttribute('visibility','visible');tip.innerHTML=(o.xn||'')+' '+fx(a[0])+L0.map(q=>`<br>${q.name}: ${(o.ft||fy)(nr(q)[1])}`).join('');tip.style.display='block';const px=X(a[0])*b.width/W;tip.style.left=Math.max(0,Math.min(b.width-tip.offsetWidth,px+10))+'px';tip.style.top='26px'};
+v.onpointerleave=()=>{h.setAttribute('visibility','hidden');tip.style.display='none'}}
+const key=(id,k)=>{$(id).className='key';$(id).innerHTML=k.map(([c,t,b])=>`<span><i${b?' class="b"':''} style="background:${c}"></i>${t}</span>`).join('')};
+const stats=(id,s)=>{$(id).className='stats';$(id).innerHTML=s.map(([v,t])=>`<div><b>${v}</b><span>${t}</span></div>`).join('')};
+/* field map: cell(r,c) gives null or {t:text, a:strength 0..1, color, b:border, title} */
+function field(id,R,C,cell,click,max=460){const w=44,el=$(id);let s='';for(let r=0;r<R;r++)for(let c=0;c<C;c++){const q=cell(r,c);const at=`x="${c*w+1.5}" y="${r*w+1.5}" width="${w-3}" height="${w-3}" rx="3"`;
+if(!q){s+=`<g data-r="${r}" data-c="${c}"><rect ${at} fill="transparent" stroke="var(--line)" stroke-dasharray="3 3"/></g>`;continue}
+s+=`<g data-r="${r}" data-c="${c}"><rect ${at} fill="var(--cell)"/>${q.a?`<rect ${at} fill="${q.color||'var(--s1)'}" opacity="${Math.min(1,q.a).toFixed(3)}"/>`:''}${q.b?`<rect ${at} fill="none" stroke="${q.b}" stroke-width="3"/>`:''}<text class="m i" x="${c*w+w/2}" y="${r*w+w/2}" style="font-size:${(''+(q.t??'')).length>2?12:15}px${q.ink?';fill:'+q.ink:''}">${q.t??''}</text>${q.title?`<title>${q.title}</title>`:''}</g>`}
+el.innerHTML=`<svg viewBox="0 0 ${C*w} ${R*w}" style="max-width:${Math.min(max,C*w)}px${click?';cursor:pointer':''}" role="img" aria-label="Field layout">${s}</svg>`;if(click)el.firstChild.onclick=e=>{const g=e.target.closest('g');if(g)click(+g.dataset.r,+g.dataset.c)}}
+let bars=(id,rows,o={})=>{const el=$(id),W=Math.max(320,Math.min(900,el.clientWidth||640)),h=30,L=o.left||150,R=64,m=o.max||Math.max(...rows.map(r=>r[1]).filter(Number.isFinite)),H=rows.length*h+6;el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${o.alt||'Bar chart'}">`+rows.map(([n,v,c],i)=>{const b=Number.isFinite(v)?Math.max(0,Math.min(1,v/m))*(W-L-R):0,rx=o.ref!=null?o.ref/m*(W-L-R):-1,tx=rx>=b-1&&rx<b+44?rx+6:b+6;return`<text class="i" x="${L-8}" y="${i*h+20}" text-anchor="end">${n}</text><rect x="${L}" y="${i*h+7}" width="${b.toFixed(1)}" height="18" rx="3" fill="${c||'var(--s1)'}"><title>${n}: ${(o.f||fmt)(v)}</title></rect><text class="i" x="${L+tx}" y="${i*h+20}">${(o.f||fmt)(v)}</text>`}).join('')+(o.ref!=null?`<line x1="${L+o.ref/m*(W-L-R)}" x2="${L+o.ref/m*(W-L-R)}" y1="2" y2="${H-2}" stroke="var(--ink)" stroke-dasharray="3 3"/>`:'')+'</svg>'};
+const live=(ids,f)=>{ids.forEach(i=>$(i).oninput=f);window.addEventListener('resize',f);f()};
+const G=(()=>{const M={};
+Object.assign(M,(()=>{
+// Repeatable random numbers: the same seed gives the same field, storm and season.
+
+function random(seed) {
+  let s = seed | 0;
+  return () => {
+    s = (s + 0x6d2b79f5) | 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const normal = (u) => Math.sqrt(-2 * Math.log(1 - u())) * Math.cos(2 * Math.PI * u());
+const range = (n) => Array.from({ length: n }, (_, i) => i);
+function shuffled(list, u) {
+  const a = [...list];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(u() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+/** Seed from a text, for example a date. */
+const seedOf = (text) =>
+  [...text].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619), 2166136261) >>> 0;
+return{random,normal,range,shuffled,seedOf}})());
+Object.assign(M,(()=>{
+// The hidden fertility of a field, in units of the plot standard deviation.
+const {normal, random, range}=M;
+
+/**
+ * slope: strength of a straight trend down the rows and along the columns (difference between the
+ * two ends), bumps: standard deviation of smooth hills, lanes: standard deviation between rows.
+ */
+function makeField(R, C, { rows = 0, columns = 0, bumps = 0, lanes = 0 }, seed) {
+  const u = random(seed);
+  const [a, b] = [u() < 0.5 ? -1 : 1, u() < 0.5 ? -1 : 1];
+  const hills = range(5).map(() => ({
+    r: u() * (R - 1),
+    c: u() * (C - 1),
+    w: 1.1 + 1.4 * u(),
+    h: normal(u),
+  }));
+  const lane = range(R).map(() => lanes * normal(u));
+  const F = range(R).map((r) =>
+    range(C).map((c) => {
+      const hill = hills.reduce(
+        (s, k) => s + k.h * Math.exp(-((r - k.r) ** 2 + (c - k.c) ** 2) / (2 * k.w ** 2)),
+        0,
+      );
+      return (
+        a * rows * (R > 1 ? r / (R - 1) - 0.5 : 0) +
+        b * columns * (C > 1 ? c / (C - 1) - 0.5 : 0) +
+        bumps * hill +
+        lane[r]
+      );
+    }),
+  );
+  const m = F.flat().reduce((s, x) => s + x, 0) / (R * C);
+  return F.map((r) => r.map((x) => x - m));
+}
+return{makeField}})());
+Object.assign(M,(()=>{
+// What a layout is worth on a field. Exact for the error, simulated for the tests.
+const {normal, range}=M;
+
+function inverse(A) {
+  const n = A.length;
+  const M = A.map((r, i) => [...r, ...range(n).map((j) => +(i === j))]);
+  for (let c = 0; c < n; c++) {
+    let p = c;
+    for (let r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r;
+    if (Math.abs(M[p][c]) < 1e-9) return null;
+    [M[c], M[p]] = [M[p], M[c]];
+    const d = M[c][c];
+    for (let j = c; j < 2 * n; j++) M[c][j] /= d;
+    for (let r = 0; r < n; r++)
+      if (r !== c && M[r][c]) {
+        const f = M[r][c];
+        for (let j = c; j < 2 * n; j++) M[r][j] -= f * M[c][j];
+      }
+  }
+  return M.map((r) => r.slice(n));
+}
+
+/** Orthonormal basis of the columns, by Gram and Schmidt. */
+function basis(columns) {
+  const out = [];
+  for (const c of columns) {
+    let x = c.slice();
+    for (let twice = 0; twice < 2; twice++)
+      for (const q of out) {
+        const d = x.reduce((s, a, i) => s + a * q[i], 0);
+        x = x.map((a, i) => a - d * q[i]);
+      }
+    const n = Math.sqrt(x.reduce((s, a) => s + a * a, 0));
+    if (n > 1e-7) out.push(x.map((a) => a / n));
+  }
+  return out;
+}
+
+/**
+ * Least squares for `v` treatments after removing nuisance columns.
+ * t: treatment of each unit; Z: list of nuisance columns. Returns null if some comparison is lost.
+ */
+function estimator(t, Z, v) {
+  const n = t.length;
+  const Q = basis([new Array(n).fill(1), ...Z]);
+  const X = range(v).map((k) => t.map((a) => +(a === k)));
+  const R = X.map((x) =>
+    Q.reduce((y, q) => {
+      const d = x.reduce((s, a, i) => s + a * q[i], 0);
+      return y.map((a, i) => a - d * q[i]);
+    }, x),
+  );
+  const C = R.map((x) => R.map((y) => x.reduce((s, a, i) => s + a * y[i], 0)));
+  const I = inverse(C.map((r) => r.map((a) => a + 1 / v)));
+  if (!I || I.some((r) => r.some((a) => Math.abs(a) > 1e5))) return null;
+  const A = I.map((r) => range(n).map((i) => r.reduce((s, a, k) => s + (a - 1 / v) * R[k][i], 0)));
+  return { A, R, Q, df: n - Q.length - (v - 1), v, n };
+}
+
+/** Nuisance columns of a grid layout: rows, columns, both or none. */
+function blocksOf(units, analysis) {
+  const cols = [];
+  if (analysis === "rows" || analysis === "both")
+    for (const r of new Set(units.map((q) => q.r))) cols.push(units.map((q) => +(q.r === r)));
+  if (analysis === "columns" || analysis === "both")
+    for (const c of new Set(units.map((q) => q.c))) cols.push(units.map((q) => +(q.c === c)));
+  return cols;
+}
+
+/**
+ * Root mean square error of a treatment difference: what the field adds plus random error.
+ * f: fertility of each unit; noise: standard deviation of a plot.
+ */
+function trueError(E, f, noise = 1) {
+  if (!E) return Infinity;
+  const { A, v } = E;
+  const wrong = A.map((a) => a.reduce((s, x, i) => s + x * f[i], 0));
+  const random_ = A.reduce((s, a) => s + a.reduce((q, x) => q + x * x, 0), 0) * noise ** 2;
+  return Math.sqrt((2 / (v - 1)) * (wrong.reduce((s, x) => s + x * x, 0) + random_));
+}
+
+/** F statistic of one harvest. */
+function ratio(E, y) {
+  const e = E.A.map((a) => a.reduce((s, x, i) => s + x * y[i], 0));
+  const treat = E.R.reduce((s, r, k) => s + e[k] * r.reduce((q, x, i) => q + x * y[i], 0), 0);
+  let rest = y.reduce((s, x) => s + x * x, 0) - treat;
+  for (const q of E.Q) rest -= q.reduce((s, x, i) => s + x * y[i], 0) ** 2;
+  return treat / (E.v - 1) / (rest / E.df);
+}
+
+/** The value that F exceeds in 5 % of the trials on an even field without effects. */
+function critical(E, u, draws = 1500) {
+  const F = range(draws).map(() =>
+    ratio(
+      E,
+      range(E.n).map(() => normal(u)),
+    ),
+  );
+  return F.sort((a, b) => a - b)[Math.floor(0.95 * draws)];
+}
+
+/** How often the F test finds something, with the given effects on this field. */
+function discoveries(E, f, t, effects, noise, u, draws = 600, limit = critical(E, u)) {
+  if (!E || E.df < 1) return NaN;
+  let n = 0;
+  for (let k = 0; k < draws; k++)
+    n +=
+      ratio(
+        E,
+        f.map((x, i) => x + effects[t[i]] + noise * normal(u)),
+      ) > limit;
+  return n / draws;
+}
+return{inverse,estimator,blocksOf,trueError,critical,discoveries}})());
+Object.assign(M,(()=>{
+// The five seasons and the mystery field: what is known, what is hidden, what can go wrong.
+const {makeField}=M;
+const {normal, random, range, shuffled}=M;
+const {blocksOf, critical, discoveries, estimator, trueError}=M;
+
+const LETTERS = "ABCDEF";
+
+const LEVELS = [
+  {
+    id: "hill",
+    name: "The hillside",
+    story:
+      "Four new wheats. The farmer says that the soil gets better along the hill, but not in which direction.",
+    lesson: "Give every variety its share of good and bad land. Then tell the analysis about it.",
+    R: 4,
+    C: 8,
+    v: 4,
+    plots: 24,
+    field: { columns: 3.2, bumps: 0.4 },
+    hint: "columns",
+    effect: 1.9,
+  },
+  {
+    id: "slope",
+    name: "Two slopes",
+    story:
+      "Five barleys on a square field that falls towards one corner. One kind of block will not do.",
+    lesson: "Every barley once in every row and once in every column: a Latin square.",
+    R: 5,
+    C: 5,
+    v: 5,
+    plots: 25,
+    field: { rows: 3, columns: 3, bumps: 0.3 },
+    effect: 2.1,
+  },
+  {
+    id: "lanes",
+    name: "The irrigation trap",
+    story:
+      "Wet or dry? The pipe waters whole lanes, never single plots. The technician would like the wet lanes all together at the top.",
+    lesson:
+      "Water was given to lanes, so lanes are the replicates. Plots inside a lane are only samples.",
+    R: 8,
+    C: 4,
+    v: 2,
+    plots: 8,
+    cost: 3,
+    lanes: true,
+    field: { rows: 2.4, lanes: 0.45, bumps: 0.2 },
+    effect: 2,
+  },
+  {
+    id: "hail",
+    name: "Hail season",
+    story:
+      "Four potatoes, and the forecast is bad. A storm will destroy a patch of two by three plots somewhere.",
+    lesson: "Spread the replicates. If a variety stands together, one storm can take most of it.",
+    R: 6,
+    C: 6,
+    v: 4,
+    plots: 28,
+    field: { columns: 1.8, bumps: 0.7 },
+    hail: [2, 3],
+    effect: 1.9,
+  },
+  {
+    id: "carry",
+    name: "What the last crop left",
+    story:
+      "Four manures in turn on the same plots, four seasons. Each one also feeds the next season a little.",
+    lesson:
+      "Every manure should follow every other one equally often. In ABCD, BCDA, CDAB, DABC each always has the same neighbour.",
+    R: 8,
+    C: 4,
+    v: 4,
+    plots: 32,
+    seasons: true,
+    field: { lanes: 1.4 },
+    effect: 1.4,
+  },
+];
+
+/** A new field every day, the same for everybody. */
+function mystery(seed) {
+  const u = random(seed);
+  const [R, C, v] = [
+    [5, 6, 5],
+    [6, 6, 6],
+    [4, 8, 4],
+    [6, 5, 5],
+    [5, 8, 4],
+  ][Math.floor(u() * 5)];
+  const field = {
+    rows: 3.4 * u(),
+    columns: 3.4 * u(),
+    bumps: 0.3 + 0.9 * u(),
+    lanes: u() < 0.3 ? 0.8 : 0,
+  };
+  return {
+    id: "mystery",
+    name: "Mystery field",
+    story: `${v} varieties, nobody knows this field. Everybody in the world gets the same one today.`,
+    lesson: "If you know nothing, be even in both directions and randomise the rest.",
+    R,
+    C,
+    v,
+    plots: R * C,
+    field,
+    effect: 1.6,
+    hail: u() < 0.35 ? [2, 2] : null,
+  };
+}
+
+/** Everything that is fixed before the player starts, but hidden. */
+function prepare(level, seed) {
+  const u = random(seed ^ 0x5bd1e995);
+  const F = makeField(level.R, level.C, level.field, seed);
+  const raw = shuffled(range(level.v), u).map((k) => k - (level.v - 1) / 2);
+  const size = Math.max(...raw) - Math.min(...raw) || 1;
+  const effects = raw.map((x) => (x * level.effect) / size);
+  const left = range(level.v).map(() => 0.9 * normal(u));
+  let storm = null;
+  if (level.hail) {
+    const [h, w] = level.hail;
+    storm = {
+      r: Math.floor(u() * (level.R - h + 1)),
+      c: Math.floor(u() * (level.C - w + 1)),
+      h,
+      w,
+    };
+  }
+  return { F, effects, left, storm };
+}
+
+/** Units with a treatment that survive the storm. grid: R x C, null = empty. */
+function unitsOf(level, hidden, grid, { insured = false } = {}) {
+  const units = [];
+  grid.forEach((row, r) =>
+    row.forEach((t, c) => {
+      if (t === null) return;
+      const s = hidden.storm;
+      const hit = s && !insured && r >= s.r && r < s.r + s.h && c >= s.c && c < s.c + s.w;
+      if (!hit) units.push({ r, c, t });
+    }),
+  );
+  return units;
+}
+
+/**
+ * Judge a layout.
+ * grid: treatment numbers; analysis: 'none' | 'rows' | 'columns' | 'both', for the lanes
+ * 'lanes' | 'plots'. perks: { noise, insured }.
+ */
+function judge(
+  level,
+  hidden,
+  grid,
+  analysis,
+  { noise = 1, insured = false, seed = 1, tests = true } = {},
+) {
+  const u = random(seed);
+  const units = unitsOf(level, hidden, grid, { insured });
+  const count = range(level.v).map((k) => units.filter((q) => q.t === k).length);
+  const out = {
+    units: units.length,
+    count,
+    error: Infinity,
+    falseAlarms: NaN,
+    power: NaN,
+    reasons: [],
+  };
+  if (count.some((x) => x === 0)) {
+    out.reasons.push("missing");
+    return out;
+  }
+  if (level.lanes) return judgeLanes(level, hidden, grid, analysis, noise, u, out, tests);
+  const t = units.map((q) => q.t);
+  let f = units.map((q) => hidden.F[q.r][q.c]);
+  let Z = blocksOf(units, analysis);
+  if (level.seasons) {
+    // plots and seasons are always removed, and what the season before has left is estimated
+    Z = blocksOf(units, "both");
+    const before = units.map((q) => (q.c > 0 ? grid[q.r][q.c - 1] : null));
+    for (let k = 0; k < level.v; k++) Z.push(before.map((b) => +(b === k)));
+    f = f.map((x, i) => x + (before[i] === null ? 0 : hidden.left[before[i]]));
+  }
+  const E = estimator(t, Z, level.v);
+  if (!E) {
+    out.reasons.push("confounded");
+    return out;
+  }
+  out.error = trueError(E, f, noise);
+  if (E.df < 1) out.reasons.push("no error left");
+  else if (tests) {
+    const limit = critical(E, u);
+    out.falseAlarms = discoveries(
+      E,
+      f,
+      t,
+      hidden.effects.map(() => 0),
+      noise,
+      u,
+      600,
+      limit,
+    );
+    out.power = discoveries(E, f, t, hidden.effects, noise, u, 600, limit);
+  }
+  return out;
+}
+
+function judgeLanes(level, hidden, grid, analysis, noise, u, out, tests) {
+  const lanes = grid.map((row, r) => ({ r, t: row[0] })).filter((q) => q.t !== null);
+  const t = lanes.map((q) => q.t);
+  const lane = lanes.map((q) => hidden.F[q.r].reduce((s, x) => s + x, 0) / level.C);
+  // neighbouring lanes in pairs are blocks if each pair has both treatments
+  const pairs =
+    lanes.length === level.R && range(level.R / 2).every((k) => t[2 * k] !== t[2 * k + 1]);
+  const Z = pairs
+    ? range(level.R / 2).map((k) => lanes.map((q) => +(Math.floor(q.r / 2) === k)))
+    : [];
+  const E = estimator(t, Z, 2);
+  const sd = noise / Math.sqrt(level.C);
+  if (!E) {
+    out.reasons.push("confounded");
+    return out;
+  }
+  out.units = lanes.length;
+  out.count = range(2).map((k) => t.filter((x) => x === k).length);
+  out.error = trueError(E, lane, sd);
+  out.pairs = pairs;
+  if (E.df < 1) {
+    out.reasons.push("no error left");
+    return out;
+  }
+  if (!tests) return out;
+  const many = 600;
+  if (analysis === "lanes") {
+    const limit = critical(E, u);
+    out.falseAlarms = discoveries(E, lane, t, [0, 0], sd, u, many, limit);
+    out.power = discoveries(E, lane, t, hidden.effects, sd, u, many, limit);
+    return out;
+  }
+  // every plot counted as a replicate
+  const units = grid.flatMap((row, r) =>
+    row[0] === null ? [] : row.map((k, c) => ({ r, c, t: k })),
+  );
+  const W = estimator(
+    units.map((q) => q.t),
+    [],
+    2,
+  );
+  const f = units.map((q) => hidden.F[q.r][q.c]);
+  const limit = critical(W, u);
+  out.falseAlarms = discoveries(
+    W,
+    f,
+    units.map((q) => q.t),
+    [0, 0],
+    noise,
+    u,
+    many,
+    limit,
+  );
+  out.power = discoveries(
+    W,
+    f,
+    units.map((q) => q.t),
+    hidden.effects,
+    noise,
+    u,
+    many,
+    limit,
+  );
+  out.reasons.push("pseudoreplication");
+  return out;
+}
+return{LETTERS,LEVELS,mystery,prepare,unitsOf,judge}})());
+Object.assign(M,(()=>{
+// The competition. Bots know the story, not the hidden field.
+const {judge}=M;
+const {random, range, shuffled}=M;
+
+const empty = (L) => range(L.R).map(() => new Array(L.C).fill(null));
+
+/** Everything in random order, no blocks. */
+function randomBot(L, u) {
+  const g = empty(L);
+  if (L.lanes) {
+    const t = shuffled(
+      range(L.R).map((i) => i % 2),
+      u,
+    );
+    return { grid: g.map((_, r) => new Array(L.C).fill(t[r])), analysis: "lanes" };
+  }
+  const n = Math.min(L.plots, L.R * L.C);
+  const cells = shuffled(range(L.R * L.C), u).slice(0, n);
+  const t = shuffled(
+    range(n).map((i) => i % L.v),
+    u,
+  );
+  cells.forEach((k, i) => (g[Math.floor(k / L.C)][k % L.C] = t[i]));
+  return { grid: g, analysis: "none" };
+}
+
+/** Random complete blocks: neighbouring plots, row by row. */
+function blockBot(L, u) {
+  const g = empty(L);
+  if (L.lanes) {
+    for (let r = 0; r < L.R; r += 2) shuffled([0, 1], u).forEach((t, i) => g[r + i].fill(t));
+    return { grid: g, analysis: "lanes" };
+  }
+  if (L.seasons) return { grid: range(L.R).map(() => shuffled(range(L.v), u)), analysis: "both" };
+  // if the story says that the soil changes along the columns, each column is a block
+  if (L.C % L.v === 0 && !(L.hint === "columns" && L.R % L.v === 0)) {
+    const rows = Math.floor(L.plots / L.C);
+    for (let r = 0; r < rows; r++)
+      range(L.C / L.v).forEach((b) =>
+        shuffled(range(L.v), u).forEach((t, i) => (g[r][b * L.v + i] = t)),
+      );
+    return { grid: g, analysis: "rows" };
+  }
+  if (L.R % L.v === 0) {
+    const cols = Math.floor(L.plots / L.R);
+    for (let c = 0; c < cols; c++)
+      range(L.R / L.v).forEach((b) =>
+        shuffled(range(L.v), u).forEach((t, i) => (g[b * L.v + i][c] = t)),
+      );
+    return { grid: g, analysis: "columns" };
+  }
+  // no row or column fits: blocks run on around the corner, like a snake
+  const n = Math.floor(L.plots / L.v) * L.v;
+  let order = [];
+  while (order.length < n) order = [...order, ...shuffled(range(L.v), u)];
+  order.forEach((t, k) => {
+    const r = Math.floor(k / L.C);
+    g[r][r % 2 ? L.C - 1 - (k % L.C) : k % L.C] = t;
+  });
+  return { grid: g, analysis: "rows" };
+}
+
+/**
+ * The strongest bot: as even as possible over rows, columns and neighbours, by exchanges from a
+ * random start. For seasons it takes a design in which every treatment follows every other one.
+ */
+function evenBot(L, u) {
+  if (L.lanes) return blockBot(L, u);
+  if (L.seasons) {
+    const name = shuffled(range(4), u);
+    const W = ["ABDC", "BCAD", "CDBA", "DACB"].map((r) =>
+      [...r].map((x) => name["ABCD".indexOf(x)]),
+    );
+    return { grid: [...shuffled(W, u), ...shuffled(W, u)], analysis: "both" };
+  }
+  const n = Math.min(L.plots, L.R * L.C);
+  // which plots: whole columns or rows first, so that the used land is a rectangle if possible
+  const cells = range(L.R * L.C).map((k) => [Math.floor(k / L.C), k % L.C]);
+  if (n < L.R * L.C) cells.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const use = cells.slice(0, n);
+  const t = shuffled(
+    range(n).map((i) => i % L.v),
+    u,
+  );
+  const cost = () => {
+    const [row, col] = [range(L.R), range(L.C)].map((x) => x.map(() => new Array(L.v).fill(0)));
+    use.forEach(([r, c], i) => {
+      row[r][t[i]]++;
+      col[c][t[i]]++;
+    });
+    let s = 0;
+    for (const x of [...row, ...col]) for (const y of x) s += y * y;
+    const at = new Map(use.map(([r, c], i) => [r * 99 + c, t[i]]));
+    use.forEach(([r, c], i) => {
+      if (at.get(r * 99 + c + 1) === t[i]) s += 0.6;
+      if (at.get((r + 1) * 99 + c) === t[i]) s += 0.6;
+    });
+    return s;
+  };
+  let best = cost();
+  for (let pass = 0; pass < 12; pass++) {
+    let better = false;
+    for (const i of shuffled(range(n), u))
+      for (let j = 0; j < n; j++) {
+        if (t[i] === t[j]) continue;
+        [t[i], t[j]] = [t[j], t[i]];
+        const c = cost();
+        if (c < best - 1e-9) {
+          best = c;
+          better = true;
+        } else [t[i], t[j]] = [t[j], t[i]];
+      }
+    if (!better) break;
+  }
+  const g = empty(L);
+  use.forEach(([r, c], i) => (g[r][c] = t[i]));
+  return { grid: g, analysis: "both" };
+}
+
+const BOTS = { "Random Rob": randomBot, "Blocky Bea": blockBot, "Even Eve": evenBot };
+
+/** Typical error of each bot on this field: root mean square over several of its layouts. */
+function botErrors(L, hidden, options = {}, tries = 25) {
+  return Object.entries(BOTS).map(([name, bot], b) => {
+    const e = [];
+    for (let k = 0; k < tries; k++) {
+      const { grid, analysis } = bot(L, random(7919 * k + 31 * b + 5));
+      const x = judge(L, hidden, grid, analysis, {
+        ...options,
+        insured: false,
+        tests: false,
+      }).error;
+      if (Number.isFinite(x)) e.push(x * x);
+    }
+    return {
+      name,
+      error: e.length ? Math.sqrt(e.reduce((s, x) => s + x, 0) / e.length) : Infinity,
+    };
+  });
+}
+return{randomBot,blockBot,evenBot,BOTS,botErrors}})());
+Object.assign(M,(()=>{
+// One career: five seasons, three lives, a purse, and Reviewer 2.
+const {botErrors}=M;
+const {judge, LEVELS, mystery, prepare}=M;
+const {random, shuffled}=M;
+
+const PERKS = {
+  map: { name: "Soil map", text: "See a blurred map of the next field." },
+  scales: { name: "Better scales", text: "Random error is 20 % smaller, for good." },
+  insurance: { name: "Hail net", text: "The next storm does no harm." },
+  grant: { name: "Small grant", text: "15 coins more." },
+  friend: { name: "Kind editor", text: "One life back." },
+  pilot: {
+    name: "Pilot plots",
+    text: "Three random plots of the next field show their fertility.",
+  },
+};
+
+const START = { coins: 40, lives: 3 };
+
+/** A new career. The same seed gives the same fields. */
+const newCareer = (seed) => ({
+  seed,
+  season: 0,
+  ...START,
+  score: 0,
+  noise: 1,
+  next: {},
+  log: [],
+  over: false,
+});
+
+const levelOf = (g) => LEVELS[g.season];
+const seedFor = (g) => (g.seed * 31 + 1009 * (g.season + 1)) | 0;
+const costOf = (level, grid) =>
+  level.lanes
+    ? level.cost * grid.filter((r) => r[0] !== null).length
+    : grid.flat().filter((x) => x !== null).length;
+
+/**
+ * What Reviewer 2 says. `bots` are the errors of the three bots.
+ * verdict: 'accept', 'revise' (no life lost, half the points) or 'reject'.
+ */
+function review(level, result, bots) {
+  const block = bots[1].error;
+  const say = [];
+  let verdict = "accept";
+  const worse = (v) => {
+    if (v === "reject" || verdict === "accept") verdict = v;
+  };
+  if (result.reasons.includes("missing")) {
+    say.push("One of the treatments was never harvested. What exactly was compared?");
+    worse("reject");
+  } else if (result.reasons.includes("confounded")) {
+    say.push(
+      level.seasons
+        ? "Each manure always follows the same one. The effect of a manure and the leftovers of its predecessor cannot be separated."
+        : "The treatments are completely mixed up with the blocks. No analysis can take them apart.",
+    );
+    worse("reject");
+  } else {
+    if (result.reasons.includes("no error left")) {
+      say.push("There is not a single degree of freedom left for the error. How sure are you?");
+      worse("reject");
+    }
+    if (result.reasons.includes("pseudoreplication")) {
+      say.push(
+        `The water was given to lanes, not to plots. Counting plots as replicates finds an effect in ${Math.round(100 * result.falseAlarms)} % of the trials without any. This is pseudoreplication.`,
+      );
+      if (result.falseAlarms > 0.1) worse("reject");
+    } else if (result.falseAlarms > 0.25) {
+      say.push(
+        `On this field your test finds effects that do not exist in ${Math.round(100 * result.falseAlarms)} % of the cases. The treatments follow the soil.`,
+      );
+      worse("reject");
+    } else if (result.falseAlarms > 0.12) {
+      say.push(
+        `False alarms: ${Math.round(100 * result.falseAlarms)} % instead of 5 %. The soil leaks into the comparison.`,
+      );
+      worse("revise");
+    }
+    if (result.error > 1.6 * block) {
+      say.push("A simple block design would have been far more precise.");
+      worse("reject");
+    } else if (result.error > 1.2 * block) {
+      say.push("I expected the precision of at least a block design.");
+      worse("revise");
+    }
+    if (result.power < 0.4 && verdict !== "reject") {
+      say.push(
+        `The trial had only a ${Math.round(100 * result.power)} % chance to find the real differences.`,
+      );
+      worse("revise");
+    }
+  }
+  if (verdict === "accept")
+    say.push(
+      result.error <= bots[2].error * 1.03
+        ? "I looked for a mistake for three weeks. There is none. Annoying."
+        : "Solid work. I have only 27 minor comments.",
+    );
+  return { verdict, say };
+}
+
+/** Points: 1000 for the precision of the strongest bot, up to 1200 beyond it. */
+function pointsFor(result, bots, verdict) {
+  if (verdict === "reject" || !Number.isFinite(result.error)) return 0;
+  const p = Math.min(1200, Math.round((1000 * bots[2].error) / result.error));
+  return verdict === "revise" ? Math.round(p / 2) : p;
+}
+
+/** Sow, harvest, submit. Returns the new state and the report; the old state is not changed. */
+function play(g, grid, analysis) {
+  if (g.over) throw new Error("this career is over");
+  const level = levelOf(g);
+  const cost = costOf(level, grid);
+  if (cost > g.coins) throw new Error("not enough coins");
+  const seed = seedFor(g);
+  const hidden = prepare(level, seed);
+  const options = { noise: g.noise, seed };
+  const result = judge(level, hidden, grid, analysis, { ...options, insured: !!g.next.insurance });
+  const bots = botErrors(level, hidden, options);
+  const { verdict, say } = review(level, result, bots);
+  const points = pointsFor(result, bots, verdict);
+  const income = { accept: points >= 1000 ? 30 : 26, revise: 18, reject: 12 }[verdict];
+  const lives = g.lives - (verdict === "reject");
+  const last = g.season === LEVELS.length - 1;
+  const next = {
+    ...g,
+    coins: g.coins - cost + income,
+    lives,
+    score: g.score + points,
+    season: g.season + 1,
+    next: {},
+    log: [
+      ...g.log,
+      { level: level.id, verdict, points, error: result.error, bots: bots.map((b) => b.error) },
+    ],
+    over: lives <= 0 || last,
+    won: last && lives > 0,
+  };
+  return { state: next, report: { hidden, result, bots, verdict, say, points, income, cost } };
+}
+
+/** Three helpers to choose from between two seasons. */
+function offers(g) {
+  const u = random(seedFor(g) ^ 0x2545f491);
+  const pool = Object.keys(PERKS).filter(
+    (k) => (k !== "insurance" || levelOf(g)?.hail) && (k !== "friend" || g.lives < START.lives),
+  );
+  return shuffled(pool, u).slice(0, 3);
+}
+function take(g, perk) {
+  if (perk === "scales") return { ...g, noise: g.noise * 0.8 };
+  if (perk === "grant") return { ...g, coins: g.coins + 15 };
+  if (perk === "friend") return { ...g, lives: Math.min(START.lives, g.lives + 1) };
+  return { ...g, next: { ...g.next, [perk]: true } };
+}
+
+/** The mystery field of a day: one trial, no lives. */
+function playMystery(seed, grid, analysis) {
+  const level = mystery(seed);
+  const hidden = prepare(level, seed);
+  const result = judge(level, hidden, grid, analysis, { seed });
+  const bots = botErrors(level, hidden, { seed });
+  const { verdict, say } = review(level, result, bots);
+  return {
+    level,
+    report: { hidden, result, bots, verdict, say, points: pointsFor(result, bots, verdict) },
+  };
+}
+return{PERKS,START,newCareer,levelOf,seedFor,costOf,review,pointsFor,play,offers,take,playMystery}})());
+return M})();
+const PREC=`season,all of a kind together,Random Rob,Blocky Bea,Even Eve;The hillside,1.8,0.875,0.583,0.614;Two slopes,1.79,1.14,0.983,0.643;The irrigation trap,1.46,0.771,0.494,0.494;Hail season,1.27,0.744,0.71,0.671;What the last crop left,1.17,0.725,0.641,0.524`.split(';').map(l=>l.split(','));
+$('tb').innerHTML=PREC.map((r,i)=>'<tr>'+r.map((x,j)=>i?`<td>${j?fmt(+x,2):x}</td>`:`<th>${j?x:'Season'}</th>`).join('')+'</tr>').join('');
+const CL=['#f2c14e','#e4572e','#76b041','#4e8fd6','#b070c4','#ef8fb2'],cv=$('cv'),X=cv.getContext('2d'),calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let g=null,L=null,grid=null,brush=0,how='none',view='title',rep=null,hidden=null,peek=null,cur=[0,0],kb=false,day=null,anim={g:1,rev:0,hail:0},cell=60,ox=0,oy=0,raf=0,seedN=Math.floor(Math.random()*1e6);
+const today=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`},store=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem('fieldseason-'+k));localStorage.setItem('fieldseason-'+k,JSON.stringify(v))}catch{return null}};
+const names=()=>L.lanes?['wet','dry']:[...G.LETTERS].slice(0,L.v),tcol=k=>L.lanes?['#4e8fd6','#e0a33a'][k]:CL[k];
+/* drawing */
+function size(){const w=Math.min(744,$('stage').clientWidth||360),R=L?L.R:5,C=L?L.C:8;cell=Math.min(72,Math.floor((w-28)/C));const W=cell*C+28,H=cell*R+28+(L&&L.seasons?20:0),d=Math.min(2,devicePixelRatio||1);cv.width=W*d;cv.height=H*d;cv.style.width=W+'px';cv.style.height=H+'px';X.setTransform(d,0,0,d,0,0);ox=14;oy=14+(L&&L.seasons?20:0);return[W,H]}
+const mix=(a,b,t)=>`rgb(${[0,1,2].map(i=>Math.round(a[i]+(b[i]-a[i])*t)).join(',')})`;
+function rr(x,y,w,h,r){X.beginPath();X.roundRect(x,y,w,h,r)}
+function plant(k,x,y,s,gr){if(gr<=0)return;const c=CL[k],q=s*gr;X.save();X.translate(x,y);X.lineCap='round';X.lineJoin='round';X.strokeStyle='#3f6b2c';X.lineWidth=Math.max(1.2,s*.05);const st=(dx,h,b)=>{X.beginPath();X.moveTo(dx*.4,0);X.quadraticCurveTo(dx*.6,-h*.5,dx+(b||0),-h);X.stroke()};
+if(k===0){for(const d of[-.22,0,.22]){st(d*q,q*(.72-Math.abs(d)*.5));X.fillStyle=c;for(let i=0;i<4;i++)for(const m of[-1,1]){X.beginPath();X.ellipse(d*q+m*q*.045,-q*(.72-Math.abs(d)*.5)-i*q*.075+q*.05,q*.05,q*.075,m*.5,0,7);X.fill()}}}
+else if(k===1){for(const d of[-.2,.18]){st(d*q,q*(.6+d*.4));X.fillStyle=c;X.beginPath();X.arc(d*q,-q*(.66+d*.4),q*.17,0,7);X.fill();X.fillStyle='#2b1a14';X.beginPath();X.arc(d*q,-q*(.66+d*.4),q*.055,0,7);X.fill()}}
+else if(k===2){X.fillStyle='#4f8a34';for(const a of[-1.15,-.6,0,.6,1.15]){X.save();X.rotate(a);X.beginPath();X.ellipse(0,-q*.36,q*.12,q*.36,0,0,7);X.fill();X.restore()}X.fillStyle=c;X.beginPath();X.arc(0,-q*.3,q*.22,0,7);X.fill();X.strokeStyle='#4f8a34';X.lineWidth=1;X.beginPath();X.arc(0,-q*.3,q*.12,.4,3.4);X.stroke()}
+else if(k===3){st(0,q*.78);X.fillStyle=c;for(let i=0;i<5;i++){const m=i%2?1:-1;X.beginPath();X.ellipse(m*q*.13,-q*(.3+i*.115),q*.095,q*.075,m*.4,0,7);X.fill()}}
+else if(k===4){for(const d of[-.17,.17]){st(d*q,q*.5);X.fillStyle=c;for(let i=0;i<6;i++){X.beginPath();X.arc(d*q+Math.cos(i*1.047)*q*.09,-q*.58+Math.sin(i*1.047)*q*.09,q*.075,0,7);X.fill()}}}
+else{for(const d of[-.18,.16]){st(d*q,q*.5);X.fillStyle=c;X.beginPath();X.moveTo(d*q-q*.12,-q*.72);X.lineTo(d*q-q*.05,-q*.62);X.lineTo(d*q,-q*.76);X.lineTo(d*q+q*.05,-q*.62);X.lineTo(d*q+q*.12,-q*.72);X.quadraticCurveTo(d*q+q*.13,-q*.44,d*q,-q*.44);X.quadraticCurveTo(d*q-q*.13,-q*.44,d*q-q*.12,-q*.72);X.fill()}}
+X.restore()}
+function drawField(t=0){const[W,H]=[parseFloat(cv.style.width),parseFloat(cv.style.height)];X.clearRect(0,0,W,H);X.fillStyle='#7fa650';rr(0,0,W,H,8);X.fill();const u=G.random(5);X.strokeStyle='#6a9140';X.lineWidth=1.2;for(let i=0;i<W*H/900;i++){const x=u()*W,y=u()*H;X.beginPath();X.moveTo(x,y);X.lineTo(x+2*(u()-.5),y-4-3*u());X.stroke()}
+const R=L?L.R:5,C=L?L.C:8,F=hidden&&hidden.F,flat=F?F.flat():[0],lo=Math.min(...flat),hi=Math.max(...flat)||1;if(L&&L.seasons){X.fillStyle='#fff';X.font=`600 ${Math.min(12,cell*.2)}px system-ui,sans-serif`;X.textAlign='center';for(let c=0;c<C;c++)X.fillText('season '+(c+1),ox+(c+.5)*cell,oy-6)}
+const st=rep&&rep.hidden.storm,net=rep&&rep.net,tags=[];for(let r=0;r<R;r++)for(let c=0;c<C;c++){const x=ox+c*cell+1.5,y=oy+r*cell+1.5,s=cell-3,z=F?(F[r][c]-lo)/(hi-lo||1):.5,v=grid?grid[r][c]:null;let a=anim.rev;const pk=peek&&peek[r][c];const soil=[150,112,74];X.fillStyle=a>0?mix(soil,z>.5?mix3([112,78,50],[74,49,32],(z-.5)*2):mix3([226,207,176],[150,112,74],z*2),a):pk!=null?mix(soil,pk>.5?[84,56,36]:[222,202,170],Math.abs(pk-.5)*1.7):`rgb(${soil})`;rr(x,y,s,s,5);X.fill();X.strokeStyle='#0000001f';X.lineWidth=1;for(let i=1;i<5;i++){X.beginPath();X.moveTo(x+4,y+s*i/5);X.lineTo(x+s-4,y+s*i/5);X.stroke()}
+if(v!==null&&v!==undefined){const hit=st&&!net&&r>=st.r&&r<st.r+st.h&&c>=st.c&&c<st.c+st.w&&anim.hail>0;const vig=rep?.62+.38*z:.8,gr=hit?anim.g*(1-anim.hail)*vig:anim.g*vig;if(L.lanes){X.fillStyle=v?'#e0a33a55':'#4e8fd666';rr(x,y,s,s,5);X.fill();plant(2,x+s*.5,y+s*.88,s*.9,gr*.9);X.font=`600 ${s*.2}px system-ui,sans-serif`}else plant(v,x+s*.5,y+s*.9,s*.95,gr);
+if(hit){X.strokeStyle='#e9f1f5';X.lineWidth=2.5;X.globalAlpha=anim.hail;X.beginPath();X.moveTo(x+s*.3,y+s*.35);X.lineTo(x+s*.7,y+s*.75);X.moveTo(x+s*.7,y+s*.35);X.lineTo(x+s*.3,y+s*.75);X.stroke();X.globalAlpha=1}
+tags.push([x,y,s,L.lanes?(v?'dry':'wet'):G.LETTERS[v]])}
+if(kb&&view==='plan'&&cur[0]===r&&(L.lanes||cur[1]===c)){X.strokeStyle='#fff';X.lineWidth=3;rr(x+1,y+1,s-2,s-2,5);X.stroke()}}
+for(const[x,y,s,lb]of tags){const fs=Math.max(10,s*.19);X.font=`700 ${fs}px system-ui,sans-serif`;const lw=X.measureText(lb).width+8;X.fillStyle='#fffdf6e8';rr(x+2,y+2,lw,fs+4,4);X.fill();X.fillStyle='#1c1a16';X.textAlign='left';X.fillText(lb,x+6,y+fs+2)}
+if(L&&L.lanes){X.strokeStyle='#2f5f94';X.lineWidth=2;for(let r=0;r<R;r++){X.beginPath();X.moveTo(3,oy+(r+.5)*cell);X.lineTo(ox,oy+(r+.5)*cell);X.stroke()}}
+if(anim.storm>0&&st){X.save();X.globalAlpha=.75*Math.sin(Math.min(1,anim.storm)*Math.PI);const cx=ox+(st.c+st.w/2)*cell,cy=oy+st.r*cell-8;X.fillStyle='#4c5666';for(const[d,e,q]of[[-.5,0,.42],[0,-.18,.55],[.5,0,.42]]){X.beginPath();X.arc(cx+d*st.w*cell*.6,cy+e*cell,q*cell,0,7);X.fill()}X.strokeStyle='#eaf3fa';X.lineWidth=2;const w=G.random(Math.floor(t/60));for(let i=0;i<34;i++){const x=ox+(st.c+w()*st.w)*cell,y=oy+(st.r+w()*st.h)*cell;X.beginPath();X.moveTo(x,y);X.lineTo(x-4,y+11);X.stroke()}X.restore()}}
+const mix3=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
+/* planning */
+const start=(career)=>{g=career;day=null;season()};
+function clear(){grid=G.range(L.R).map(()=>Array(L.C).fill(null))}
+function season(){L=day?day.level:G.levelOf(g);hidden=null;rep=null;peek=null;view='plan';brush=0;how=L.lanes?'plots':L.seasons?'both':'none';clear();anim={g:1,rev:0,hail:0,storm:0};if(g&&(g.next.map||g.next.pilot)){const F=G.prepare(L,G.seedFor(g)).F,all=F.flat(),lo=Math.min(...all),hi=Math.max(...all),n=(r,c)=>(F[r][c]-lo)/(hi-lo);if(g.next.map){const q=G.random(g.seed);peek=F.map((r,i)=>r.map((_,j)=>{let s=0,w=0;for(let a=-1;a<2;a++)for(let b=-1;b<2;b++)if(F[i+a]&&F[i+a][j+b]!==undefined){s+=n(i+a,j+b);w++}return Math.min(1,Math.max(0,s/w+.16*(q()-.5)))}))}else{peek=F.map(r=>r.map(()=>null));const q=G.random(g.seed+9);for(let k=0;k<3;k++){const r=Math.floor(q()*L.R),c=Math.floor(q()*L.C);peek[r][c]=n(r,c)}}}ui()}
+const total=()=>G.costOf(L,grid),cnt=()=>{const c=Array(L.v).fill(0);(L.lanes?grid.map(r=>r[0]):grid.flat()).forEach(x=>{if(x!==null)c[x]++});return c};
+function put(r,c,v){if(L.lanes)grid[r].fill(v);else grid[r][c]=v}
+function hud(){if(view==='title'){$('hud').innerHTML='';return}$('hud').innerHTML=day?`<span>Mystery field of <b>${day.date}</b></span>${day.best?`<span>best so far <b>${day.best}</b></span>`:''}`:`<span class="h" aria-label="${g.lives} lives">${'♥'.repeat(g.lives)}<span style="opacity:.25">${'♥'.repeat(Math.max(0,3-g.lives))}</span></span><span>Season <b>${Math.min(5,g.season+(rep?0:1))}</b> of 5</span><span>Coins <b>${g.coins}</b></span><span>Score <b>${g.score.toLocaleString('en-US')}</b></span>`}
+function ui(){size();drawField();hud();$('ttl').textContent=view==='title'?'Field Season':L.name;
+if(view==='title'){const b=store('best');$('card').innerHTML='';$('tools').innerHTML='';$('panel').innerHTML=`<div class="perks"><button id="nw" class="go"><b>New career</b>Five seasons. Can you keep all three lives?</button><button id="dy"><b>Mystery field of today</b>One field, the same for everybody. Beat the bots.</button></div>${b?`<p class="note">Your best career: ${b.toLocaleString('en-US')} points.</p>`:''}`;$('nw').onclick=()=>start(G.newCareer(++seedN));$('dy').onclick=mysteryStart;return}
+if(view==='plan'){$('card').innerHTML=`<p>${L.story}</p>`;$('panel').innerHTML='';tools()}}
+function tools(){const c=cnt(),k=total(),un=L.lanes?'lanes':'plots',poor=g&&k>g.coins,miss=c.some(x=>!x),fix=L.seasons,b=(id,t)=>`<button data-a="${id}">${t}</button>`;
+$('tools').innerHTML=`<div class="row">${names().map((n,i)=>`<button class="br${brush===i?' on':''}" data-b="${i}"><i style="background:${tcol(i)}"></i>${n}<span style="color:var(--muted);font-weight:400">${c[i]}</span></button>`).join('')}<button class="br${brush===null?' on':''}" data-b="x">clear one</button></div>
+<div class="row">${b('fill','Fill')}${L.lanes?b('all','Shuffle lanes')+b('pair','Shuffle in pairs'):b('all','Shuffle all')+b('row','Shuffle in rows')+(fix?'':b('col','Shuffle in columns'))}${b('none','Clear all')}</div>
+<div class="row"><label style="max-width:330px;flex:1 1 240px">Analysis<select id="an"${fix?' disabled':''}>${(L.lanes?[['plots','every plot is a replicate'],['lanes','every lane is a replicate']]:fix?[['both','plots, seasons and leftovers removed']]:[['none','compare plain averages'],['rows','rows are blocks'],['columns','columns are blocks'],['both','rows and columns are blocks']]).map(([v,t])=>`<option value="${v}"${v===how?' selected':''}>${t}</option>`).join('')}</select></label><button class="go" id="sow" ${miss||poor?'disabled':''}>Sow and harvest</button></div>
+<p class="note" style="margin:0">${g?`This trial costs ${k} of your ${g.coins} coins (${L.lanes?L.cost+' for each lane':'1 for each plot'}). `:''}${poor?'Too expensive. Leave some '+un+' empty.':miss?'Every treatment needs at least one '+un.slice(0,-1)+'.':'Unused '+un+' cost nothing.'}</p>`;
+$('tools').querySelectorAll('[data-b]').forEach(e=>e.onclick=()=>{brush=e.dataset.b==='x'?null:+e.dataset.b;tools()});$('tools').querySelectorAll('[data-a]').forEach(e=>e.onclick=()=>act(e.dataset.a));$('an').oninput=()=>how=$('an').value;$('sow').onclick=sow}
+function act(a){const u=Math.random;if(a==='none')clear();if(a==='fill'){clear();if(L.lanes)for(let r=0;r<L.R;r++)grid[r].fill(r<L.R/2?0:1);else if(L.seasons)grid=grid.map((q,r)=>q.map((_,c)=>(r+c)%4));else{let k=0,n=Math.min(L.R*L.C,g?Math.min(L.plots,Math.max(L.v,g.coins)):99);for(let r=0;r<L.R;r++)for(let c=0;c<L.C&&k<n;c++)grid[r][c]=k++%L.v}}
+if(L.lanes&&(a==='all'||a==='pair')){let t=grid.map(r=>r[0]);if(a==='all')t=G.shuffled(t,u);else for(let r=0;r<L.R;r+=2){const p=G.shuffled([0,1],u);t[r]=p[0];t[r+1]=p[1]}grid=t.map(x=>Array(L.C).fill(x))}
+else if(a==='all'){const at=[];grid.forEach((q,r)=>q.forEach((x,c)=>x!==null&&at.push([r,c,x])));const v=G.shuffled(at.map(q=>q[2]),u);at.forEach(([r,c],i)=>grid[r][c]=v[i])}
+else if(a==='row')grid=grid.map(q=>{const v=G.shuffled(q.filter(x=>x!==null),u);let i=0;return q.map(x=>x===null?null:v[i++])});
+else if(a==='col')for(let c=0;c<L.C;c++){const v=G.shuffled(grid.map(q=>q[c]).filter(x=>x!==null),u);let i=0;grid.forEach(q=>{if(q[c]!==null)q[c]=v[i++]})}
+drawField();tools()}
+let paint=null;const at=e=>{const b=cv.getBoundingClientRect(),r=Math.floor((e.clientY-b.top-oy)/cell),c=Math.floor((e.clientX-b.left-ox)/cell);return r>=0&&c>=0&&r<L.R&&c<L.C?[r,c]:null};
+cv.onpointerdown=e=>{if(view!=='plan')return;const p=at(e);if(!p)return;kb=false;const now=grid[p[0]][p[1]];paint=brush===null||now===brush?null:brush;put(...p,paint);paint={v:paint};cv.setPointerCapture(e.pointerId);drawField();tools()};
+cv.onpointermove=e=>{if(!paint||view!=='plan')return;const p=at(e);if(p&&grid[p[0]][p[1]]!==paint.v){put(...p,paint.v);drawField();tools()}};cv.onpointerup=cv.onpointercancel=()=>paint=null;
+cv.onkeydown=e=>{if(view!=='plan')return;const k=e.key,m={ArrowUp:[-1,0],ArrowDown:[1,0],ArrowLeft:[0,-1],ArrowRight:[0,1]}[k];kb=true;if(m){cur=[(cur[0]+m[0]+L.R)%L.R,(cur[1]+m[1]+L.C)%L.C];e.preventDefault()}else if(/^[0-6]$/.test(k)&&+k<=L.v){put(...cur,+k?+k-1:null);tools()}else return;drawField()};
+/* harvest */
+function sow(){let r;const net=g&&g.next.insurance;if(day){r=G.playMystery(day.seed,grid,how).report}else{const q=G.play(g,grid,how);r=q.report;g=q.state}rep={...r,net};hidden=r.hidden;view='grow';$('tools').innerHTML='';$('panel').innerHTML='<p class="note">Growing …</p>';hud();const t0=performance.now(),st=hidden.storm,T1=calm?1:900,T2=st?(calm?1:1300):0,T3=calm?1:900;cancelAnimationFrame(raf);const f=now=>{const t=now-t0,e=x=>Math.min(1,Math.max(0,x));anim.g=.15+.85*e(t/T1)**.6;anim.storm=T2&&t>T1&&t<T1+T2?(t-T1)/T2:0;anim.hail=T2&&!net?e((t-T1-T2*.35)/(T2*.4)):0;anim.rev=e((t-T1-T2)/T3);drawField(now);if(t<T1+T2+T3)raf=requestAnimationFrame(f);else{view='report';report()}};raf=requestAnimationFrame(f)}
+const FACE=v=>`<svg viewBox="0 0 84 96" role="img" aria-label="Reviewer 2"><path d="M8 96c0-22 14-32 34-32s34 10 34 32z" fill="#39445a"/><path d="M34 66l8 12 8-12z" fill="#e9e4d8"/><path d="M42 78l-4 18h8z" fill="#8f2f2a"/><ellipse cx="42" cy="38" rx="24" ry="28" fill="#e2b48f"/><path d="M17 34C16 10 30 4 44 5s25 9 23 28c-4-9-10-13-14-15-10 5-28 4-36 16z" fill="#8d8d90"/><g fill="none" stroke="#222" stroke-width="2.5"><circle cx="32" cy="38" r="8"/><circle cx="53" cy="38" r="8"/><path d="M40 37h5M24 36l-6-2M61 36l6-2"/></g><circle cx="33" cy="${v==='accept'?38:40}" r="2" fill="#222"/><circle cx="52" cy="${v==='accept'?38:40}" r="2" fill="#222"/><path d="${v==='accept'?'M24 27l14 0M46 27l14 0':'M24 25l14 5M60 25l-14 5'}" stroke="#6f6f72" stroke-width="3.5" stroke-linecap="round"/><path d="${v==='accept'?'M34 55q8 3 16 0':v==='revise'?'M34 56h16':'M33 58q9-7 18 0'}" stroke="#7b3b2c" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M70 92L80 62" stroke="#d6453d" stroke-width="5" stroke-linecap="round"/></svg>`;
+function report(){const r=rep,w={accept:['ACCEPTED','var(--s3)'],revise:['MAJOR REVISION','#c98a1b'],reject:['REJECTED','#d6453d']}[r.verdict],E=[['you',r.result.error,'var(--s1)'],...r.bots.map(b=>[b.name,b.error,'var(--grey)'])].sort((a,b)=>a[1]-b[1]),mx=Math.min(3,Math.max(...E.map(e=>e[1]).filter(Number.isFinite))*1.05);hud();
+$('card').innerHTML='<p>The harvest is in, and now you see the soil: dark is fertile, pale is poor.</p>';
+$('panel').innerHTML=`<div class="stamp" style="color:${w[1]}">${w[0]}</div><div class="rev">${FACE(r.verdict)}<div class="say">${r.say.map(s=>`<p>${s}</p>`).join('')}</div></div><h3 style="font-size:14px;margin:10px 0 4px">Error of a comparison on this field</h3><div id="eb"></div><div id="es"></div><p class="less">${L.lesson}</p><div class="row" style="display:flex;gap:10px;flex-wrap:wrap">${day?'<button class="go" id="again">Try again</button><button id="sh">Copy result</button><button id="home">Main menu</button>':`<button class="go" id="nx">${g.over?'See your career':'Next season'}</button>`}</div>`;
+bars('eb',E,{left:100,max:mx,f:v=>Number.isFinite(v)?fmt(v,2):'cannot be compared'});stats('es',[[r.points.toLocaleString('en-US'),'points'],[Number.isFinite(r.result.falseAlarms)?fmt(100*r.result.falseAlarms,0)+' %':'–','false alarms (fair: 5)'],[Number.isFinite(r.result.power)?fmt(100*r.result.power,0)+' %':'–','chance to find the real effects'],...(day?[]:[['+'+r.income,'coins']])]);
+if(day){if(r.points>(day.best||0)){day.best=r.points;store('day-'+day.date,r.points);hud()}$('again').onclick=()=>{season()};$('home').onclick=home;$('sh').onclick=()=>copy('sh',`Field Season, mystery field ${day.date}\n${r.points} points ${{accept:'🟩',revise:'🟨',reject:'🟥'}[r.verdict]}\nMy error ${fmt(r.result.error,2)}, best bot ${fmt(Math.min(...r.bots.map(b=>b.error)),2)}\n${location.href.split('#')[0]}`)}else $('nx').onclick=()=>g.over?end():perks()}
+const copy=async(id,t)=>{try{await navigator.clipboard.writeText(t);$(id).textContent='Copied'}catch{$(id).textContent='Copying is blocked'}};
+function perks(){view='perk';rep=null;const o=G.offers(g);hud();$('ttl').textContent='Winter';$('card').innerHTML='<p>Long evenings. You can get one kind of help for the next season.</p>';$('panel').innerHTML=`<div class="perks">${o.map(k=>`<button data-k="${k}"><b>${G.PERKS[k].name}</b>${G.PERKS[k].text}</button>`).join('')}</div>`;$('panel').querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{g=G.take(g,b.dataset.k);season()});$('panel').scrollIntoView({block:'nearest'})}
+function end(){view='end';const b=store('best')||0;if(g.score>b)store('best',g.score);const t=!g.won?'Career over':g.score>5000?'Professor, and feared by reviewers':g.score>4200?'Professor of field trials':g.score>3000?'Permanent position':'You survived';$('ttl').textContent=t;hud();$('card').innerHTML=`<p>${g.won?`Five seasons, ${g.score.toLocaleString('en-US')} points.`:`Three rejections. The institute thanks you for ${g.log.length} seasons and ${g.score.toLocaleString('en-US')} points.`} ${g.score>b&&b?'A new personal record.':''}</p>`;
+$('panel').innerHTML=`<div class="scroll"><table><tr><th>Season</th><th>Verdict</th><th>Points</th><th>Your error</th><th>Even Eve</th></tr>${g.log.map(l=>`<tr><td>${G.LEVELS.find(q=>q.id===l.level).name}</td><td>${{accept:'accepted',revise:'revision',reject:'rejected'}[l.verdict]}</td><td>${l.points}</td><td>${Number.isFinite(l.error)?fmt(l.error,2):'–'}</td><td>${fmt(l.bots[2],2)}</td></tr>`).join('')}</table></div><div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px"><button class="go" id="nw">New career</button><button id="sh">Copy result</button><button id="home">Main menu</button></div>`;
+$('nw').onclick=()=>start(G.newCareer(++seedN));$('home').onclick=home;$('sh').onclick=()=>copy('sh',`Field Season: ${g.score} points\n${g.log.map(l=>({accept:'🟩',revise:'🟨',reject:'🟥'}[l.verdict])).join('')}\n${location.href.split('#')[0]}`)}
+function mysteryStart(){g=null;const date=today(),seed=G.seedOf(date);day={date,seed,level:G.mystery(seed),best:store('day-'+date)};season()}
+function home(){view='title';g=null;day=null;L=null;rep=null;peek=null;const u=G.random(3);grid=G.range(5).map(r=>G.range(8).map(c=>(2*r+c)%6));L=null;hidden=null;anim={g:1,rev:0,hail:0,storm:0};L={R:5,C:8,v:6,name:''};ui()}
+window.addEventListener('resize',()=>{size();drawField()});home();
+</script>
+</body>
+</html>
