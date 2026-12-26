@@ -1,0 +1,42 @@
+{
+  "name": "doe-arcade",
+  "version": "0.1.0",
+  "description": "Field Season",
+  "type": "module",
+  "exports": "./src/index.js",
+  "files": [
+    "src"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "author": "Lunganlung P. G.",
+  "license": "MIT",
+  "keywords": [
+    "game",
+    "roguelike",
+    "experimental design",
+    "field trials",
+    "split-plot",
+    "crossover design",
+    "teaching statistics",
+    "canvas"
+  ],
+  "homepage": "https://lunganlungpg.github.io/doe-arcade/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lunganlungpg/doe-arcade.git"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "examples": "node examples/run.js",
+    "format": "prettier --write src tests examples",
+    "check": "prettier --check src tests examples"
+  },
+  "devDependencies": {
+    "prettier": "3.10.3"
+  },
+  "prettier": {
+    "printWidth": 100
+  }
+}
