@@ -200,3 +200,34 @@ test("the mystery field of a day is the same for everybody", () => {
   const a = G.playMystery(seed, grid, analysis).report;
   assert.equal(a.points, G.playMystery(seed, grid, analysis).report.points);
 });
+
+test("a challenge gives a friend the same career", () => {
+  const strategy = (g) => G.evenBot(G.levelOf(g), G.random(g.season));
+  const run = (seed) => {
+    let g = G.newCareer(seed);
+    while (!g.over) {
+      const { grid, analysis } = strategy(g);
+      const { state } = G.play(g, grid, analysis);
+      g = state.over ? state : G.take(state, G.offers(state)[0]);
+    }
+    return g;
+  };
+  const mine = run(4711);
+  const c = G.readChallenge("#" + G.challenge(mine));
+  assert.deepEqual(c, { seed: 4711, points: mine.score });
+  assert.deepEqual(run(c.seed), mine);
+  assert.deepEqual(G.readChallenge("#field=12"), { seed: 12, points: 0 });
+  for (const bad of ["", "#play", "#field=x.3", "#field=1.99999", "#field=1234567890"])
+    assert.equal(G.readChallenge(bad), null);
+});
+
+test("a stored career continues where it was", () => {
+  let g = G.newCareer(8);
+  const { grid, analysis } = G.evenBot(G.levelOf(g), G.random(1));
+  g = G.play(g, grid, analysis).state;
+  const back = G.restore(JSON.parse(JSON.stringify(g)));
+  assert.deepEqual(back, JSON.parse(JSON.stringify(g)));
+  assert.deepEqual(G.offers(back), G.offers(g));
+  for (const bad of [null, {}, { ...g, lives: 9 }, { ...g, season: 7 }, { ...g, over: true }])
+    assert.equal(G.restore(bad), null);
+});
